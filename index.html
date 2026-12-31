@@ -1,0 +1,622 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Neon Snake Pro</title>
+
+<style>
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  background: #020914;
+  color: white;
+  font-family: Arial, sans-serif;
+  overflow: hidden;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+header {
+  width: 100%;
+  height: 55px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #00edff;
+  font-size: 25px;
+  font-weight: bold;
+  text-shadow: 0 0 15px #00eaff;
+}
+
+.arena {
+  position: relative;
+  width: calc(100% - 20px);
+  flex: 1;
+  min-height: 0;
+  margin: 5px 10px 12px;
+  border: 3px solid #00eaff;
+  border-radius: 17px;
+  overflow: hidden;
+  background: #071525;
+  box-shadow: 0 0 18px #00dfff,
+              inset 0 0 20px #003c58;
+}
+
+canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+}
+
+.hud {
+  position: absolute;
+  z-index: 3;
+  top: 10px;
+  left: 10px;
+  right: 55px;
+  display: flex;
+  justify-content: space-around;
+  pointer-events: none;
+}
+
+.stat {
+  background: rgba(8, 24, 43, .88);
+  border: 1px solid #087eaa;
+  border-radius: 10px;
+  padding: 7px 12px;
+  text-align: center;
+  min-width: 75px;
+}
+
+.stat small {
+  display: block;
+  color: #a9eaff;
+  font-size: 11px;
+}
+
+.stat strong {
+  display: block;
+  font-size: 19px;
+  margin-top: 3px;
+}
+
+.dots {
+  position: absolute;
+  z-index: 10;
+  right: 9px;
+  top: 9px;
+  width: 42px;
+  height: 42px;
+  border: 1px solid #00eaff;
+  border-radius: 12px;
+  background: #10253a;
+  color: #00eeff;
+  font-size: 27px;
+  cursor: pointer;
+}
+
+.menu {
+  display: none;
+  position: absolute;
+  z-index: 11;
+  right: 9px;
+  top: 56px;
+  width: 145px;
+  background: #10263c;
+  border: 1px solid #00eaff;
+  border-radius: 12px;
+  box-shadow: 0 0 18px #007b9c;
+  overflow: hidden;
+}
+
+.menu button {
+  display: block;
+  width: 100%;
+  padding: 13px;
+  color: white;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid #17445c;
+  font-size: 15px;
+  text-align: left;
+}
+
+.menu button:active {
+  background: #07516a;
+}
+
+.overlay {
+  display: flex;
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  background: rgba(0, 8, 20, .78);
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 15px;
+  text-align: center;
+}
+
+.overlay h2 {
+  color: #00eaff;
+  font-size: 32px;
+  text-shadow: 0 0 15px #00eaff;
+}
+
+.overlay button {
+  padding: 13px 28px;
+  background: #09283d;
+  color: #00edff;
+  border: 2px solid #00edff;
+  border-radius: 12px;
+  font-size: 18px;
+  font-weight: bold;
+}
+
+.hint {
+  position: absolute;
+  z-index: 2;
+  bottom: 10px;
+  left: 0;
+  right: 0;
+  text-align: center;
+  color: #4c9eaf;
+  font-size: 11px;
+  pointer-events: none;
+}
+</style>
+</head>
+
+<body>
+
+<header>🐍 NEON SNAKE</header>
+
+<div class="arena" id="arena">
+
+  <canvas id="game"></canvas>
+
+  <div class="hud">
+    <div class="stat">
+      <small>SCORE</small>
+      <strong id="score">0</strong>
+    </div>
+
+    <div class="stat">
+      <small>BEST</small>
+      <strong id="best">0</strong>
+    </div>
+
+    <div class="stat">
+      <small>MODE</small>
+      <strong>PRO</strong>
+    </div>
+  </div>
+
+  <button class="dots" id="dots">⋮</button>
+
+  <div class="menu" id="menu">
+    <button id="restart">↻ Restart</button>
+     <button id="speed">⚡ Speed: Normal</button>
+    <button id="pause">Ⅱ Pause</button>
+    <button id="home">⌂ Home</button>
+  </div>
+
+  <div class="overlay" id="overlay">
+    <h2 id="message">NEON SNAKE</h2>
+    <p id="submessage">Ready to play?</p>
+    <button id="play">▶ PLAY</button>
+  </div>
+
+  <div class="hint">TOUCH ANYWHERE & SWIPE TO MOVE</div>
+
+</div>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+const arena = document.getElementById("arena");
+const menu = document.getElementById("menu");
+const overlay = document.getElementById("overlay");
+
+const scoreText = document.getElementById("score");
+const bestText = document.getElementById("best");
+
+let size = 22;
+let cols, rows;
+let snake, food;
+let direction = {x:1, y:0};
+let nextDirection = {x:1, y:0};
+
+let score = 0;
+let best = Number(localStorage.getItem("snakeBest") || 0);
+
+let running = false;
+let gameOver = false;
+let lastMove = 0;
+let speed = 125;
+
+let touchStart = null;
+let joystick = null;
+
+bestText.textContent = best;
+
+function resize() {
+  const rect = arena.getBoundingClientRect();
+
+  canvas.width = rect.width * devicePixelRatio;
+  canvas.height = rect.height * devicePixelRatio;
+
+  ctx.setTransform(
+    devicePixelRatio, 0,
+    0, devicePixelRatio, 0, 0
+  );
+
+  cols = Math.floor(rect.width / size);
+  rows = Math.floor(rect.height / size);
+
+  if (!snake) newGame();
+}
+
+function newGame() {
+  score = 0;
+  speed = 125;
+  direction = {x:1,y:0};
+  nextDirection = {x:1,y:0};
+
+  snake = [
+    {x: Math.floor(cols/2), y: Math.floor(rows/2)},
+    {x: Math.floor(cols/2)-1, y: Math.floor(rows/2)},
+    {x: Math.floor(cols/2)-2, y: Math.floor(rows/2)},
+    {x: Math.floor(cols/2)-3, y: Math.floor(rows/2)}
+  ];
+
+  createFood();
+
+  scoreText.textContent = score;
+  gameOver = false;
+}
+
+function createFood() {
+  do {
+    food = {
+      x: Math.floor(Math.random()*cols),
+      y: Math.floor(Math.random()*rows)
+    };
+  } while (snake.some(p => p.x === food.x && p.y === food.y));
+}
+
+function changeDirection(x,y) {
+  if (x === -direction.x && y === -direction.y) return;
+
+  nextDirection = {x,y};
+}
+
+function update() {
+  direction = nextDirection;
+
+  const head = {
+    x: snake[0].x + direction.x,
+    y: snake[0].y + direction.y
+  };
+
+  // Wall collision
+  if (
+    head.x < 0 || head.y < 0 ||
+    head.x >= cols || head.y >= rows
+  ) {
+    endGame();
+    return;
+  }
+
+  const eating = head.x === food.x && head.y === food.y;
+
+  const body = eating ? snake : snake.slice(0,-1);
+
+  if (body.some(p => p.x === head.x && p.y === head.y)) {
+    endGame();
+    return;
+  }
+
+  snake.unshift(head);
+
+  if (eating) {
+    score += 10;
+    scoreText.textContent = score;
+
+    if (score > best) {
+      best = score;
+      localStorage.setItem("snakeBest", best);
+      bestText.textContent = best;
+    }
+
+    speed = Math.max(65, 125 - score);
+    createFood();
+  } else {
+    snake.pop();
+  }
+}
+
+function endGame() {
+  running = false;
+  gameOver = true;
+
+  document.getElementById("message").textContent = "GAME OVER";
+  document.getElementById("submessage").textContent =
+    "Your Score: " + score;
+
+  document.getElementById("play").textContent = "↻ PLAY AGAIN";
+  overlay.style.display = "flex";
+}
+
+function drawCube(x,y,color,isHead=false) {
+  const px = x * size;
+  const py = y * size;
+  const s = size - 3;
+
+  ctx.shadowBlur = isHead ? 18 : 10;
+  ctx.shadowColor = color;
+
+  // Main cube face
+  ctx.fillStyle = color;
+  ctx.fillRect(px+2, py+2, s, s);
+
+  // Top face
+  ctx.fillStyle = "#8effff";
+  ctx.beginPath();
+  ctx.moveTo(px+2,py+2);
+  ctx.lineTo(px+7,py-2);
+  ctx.lineTo(px+s+5,py-2);
+  ctx.lineTo(px+s,py+2);
+  ctx.closePath();
+  ctx.fill();
+
+  // Side face
+  ctx.fillStyle = "#007da9";
+  ctx.beginPath();
+  ctx.moveTo(px+s,py+2);
+  ctx.lineTo(px+s+5,py-2);
+  ctx.lineTo(px+s+5,py+s-3);
+  ctx.lineTo(px+s,py+s+2);
+  ctx.closePath();
+  ctx.fill();
+
+  if (isHead) {
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = "#001c34";
+
+    ctx.fillRect(px+8,py+8,3,4);
+    ctx.fillRect(px+15,py+8,3,4);
+  }
+
+  ctx.shadowBlur = 0;
+}
+
+function draw() {
+  const w = canvas.clientWidth;
+  const h = canvas.clientHeight;
+
+  ctx.clearRect(0,0,w,h);
+
+  // Grid
+  ctx.strokeStyle = "rgba(35,105,145,.17)";
+  ctx.lineWidth = 1;
+
+  for (let x=0; x<w; x+=size) {
+    ctx.beginPath();
+    ctx.moveTo(x,0);
+    ctx.lineTo(x,h);
+    ctx.stroke();
+  }
+
+  for (let y=0; y<h; y+=size) {
+    ctx.beginPath();
+    ctx.moveTo(0,y);
+    ctx.lineTo(w,y);
+    ctx.stroke();
+  }
+
+  // Food
+  if (food) {
+    ctx.shadowBlur = 15;
+    ctx.shadowColor = "#ffe600";
+    ctx.fillStyle = "#ffe600";
+    ctx.beginPath();
+    ctx.arc(
+      food.x*size+size/2,
+      food.y*size+size/2,
+      6,0,Math.PI*2
+    );
+    ctx.fill();
+    ctx.shadowBlur = 0;
+  }
+
+  // Snake
+  if (snake) {
+    snake.forEach((part,i) => {
+      const shade = i===0 ? "#00f5ff" : "#009bd9";
+      drawCube(part.x,part.y,shade,i===0);
+    });
+  }
+
+  // Floating touch joystick
+  if (joystick) {
+    ctx.beginPath();
+    ctx.arc(
+      joystick.x, joystick.y, 48, 0, Math.PI*2
+    );
+    ctx.strokeStyle = "#00eaff";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(
+      joystick.x + joystick.dx,
+      joystick.y + joystick.dy,
+      19, 0, Math.PI*2
+    );
+    ctx.fillStyle = "#00dfff";
+    ctx.shadowBlur = 15;
+    ctx.shadowColor = "#00eaff";
+    ctx.fill();
+    ctx.shadowBlur = 0;
+  }
+}
+
+function loop(time) {
+  if (running && time-lastMove >= speed) {
+    update();
+    lastMove = time;
+  }
+
+  draw();
+  requestAnimationFrame(loop);
+}
+
+function startGame() {
+  newGame();
+  overlay.style.display = "none";
+  running = true;
+  lastMove = 0;
+}
+
+function showHome() {
+  running = false;
+  menu.style.display = "none";
+  document.getElementById("message").textContent = "NEON SNAKE";
+  document.getElementById("submessage").textContent =
+    "Ready for a new game?";
+  document.getElementById("play").textContent = "▶ PLAY";
+  overlay.style.display = "flex";
+}
+let speedMode = 0;
+
+document.getElementById("speed").onclick = () => {
+    speedMode = (speedMode + 1) % 3;
+
+    if (speedMode === 0) {
+        speed = 125;
+        document.getElementById("speed").textContent = "⚡ Speed: Normal";
+    } else if (speedMode === 1) {
+        speed = 180;
+        document.getElementById("speed").textContent = "⚡ Speed: Slow";
+    } else {
+        speed = 65;
+        document.getElementById("speed").textContent = "⚡ Speed: Fast";
+    }
+};
+// Three dots menu
+document.getElementById("dots").onclick = () => {
+  menu.style.display =
+    menu.style.display === "block" ? "none" : "block";
+};
+
+document.getElementById("restart").onclick = () => {
+  menu.style.display = "none";
+  startGame();
+};
+
+document.getElementById("pause").onclick = () => {
+  if (gameOver) return;
+
+  running = !running;
+
+  document.getElementById("pause").textContent =
+    running ? "Ⅱ Pause" : "▶ Resume";
+
+  menu.style.display = "none";
+};
+
+document.getElementById("home").onclick = showHome;
+
+document.getElementById("play").onclick = startGame;
+
+// Touch anywhere on arena to steer
+canvas.addEventListener("pointerdown", e => {
+  if (!running) return;
+
+  const rect = canvas.getBoundingClientRect();
+
+  touchStart = {
+    x: e.clientX - rect.left,
+    y: e.clientY - rect.top
+  };
+
+  joystick = {
+    x: touchStart.x,
+    y: touchStart.y,
+    dx: 0,
+    dy: 0
+  };
+
+  canvas.setPointerCapture(e.pointerId);
+});
+
+canvas.addEventListener("pointermove", e => {
+  if (!touchStart || !running) return;
+
+  const rect = canvas.getBoundingClientRect();
+
+  const dx = e.clientX - rect.left - touchStart.x;
+  const dy = e.clientY - rect.top - touchStart.y;
+
+  const distance = Math.hypot(dx,dy);
+
+  if (joystick) {
+    const factor = Math.min(1, 48/(distance || 1));
+    joystick.dx = dx*factor;
+    joystick.dy = dy*factor;
+  }
+
+  if (distance > 18) {
+    if (Math.abs(dx) > Math.abs(dy)) {
+      changeDirection(dx > 0 ? 1 : -1,0);
+    } else {
+      changeDirection(0,dy > 0 ? 1 : -1);
+    }
+  }
+});
+
+function releaseTouch() {
+  touchStart = null;
+  joystick = null;
+}
+
+canvas.addEventListener("pointerup",releaseTouch);
+canvas.addEventListener("pointercancel",releaseTouch);
+
+// Keyboard support
+document.addEventListener("keydown",e => {
+  if (e.key === "ArrowUp" || e.key === "w")
+    changeDirection(0,-1);
+
+  if (e.key === "ArrowDown" || e.key === "s")
+    changeDirection(0,1);
+
+  if (e.key === "ArrowLeft" || e.key === "a")
+    changeDirection(-1,0);
+
+  if (e.key === "ArrowRight" || e.key === "d")
+    changeDirection(1,0);
+});
+
+window.addEventListener("resize",resize);
+
+resize();
+requestAnimationFrame(loop);
+
+</script>
+</body>
+</html>
